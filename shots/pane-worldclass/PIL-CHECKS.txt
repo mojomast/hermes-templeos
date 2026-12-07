@@ -6,7 +6,7 @@ pane-1920x1240.png:
   log rect (12.0,888.4)-(972.0,1098.4) size=960.0x210.0
   log content bbox (26.0,894.0)-(962.0,1050.0)
   terry rect (1388.0,140.5)-(1908.0,1229.0) size=520.0x1088.5
-  terry content bbox (1388.0,142.0)-(1907.0,1213.0)
+  terry content bbox (1396.0,149.0)-(1771.0,1213.0)
   bubble rect (1396.0,148.5)-(1736.0,289.3) size=340.0x140.8
   bubble content bbox (1408.0,161.0)-(1716.0,278.0)
   overlap screen/log: none
@@ -31,7 +31,7 @@ pane-1280x800.png:
   terry rect (841.0,177.5)-(1268.0,789.0) size=427.0x611.5
   terry content bbox (841.0,186.0)-(1188.0,776.0)
   bubble rect (849.0,185.5)-(1189.0,326.3) size=340.0x140.8
-  bubble content bbox (861.0,198.0)-(1169.0,315.0)
+  bubble content bbox (861.0,193.0)-(1169.0,315.0)
   overlap screen/log: none
   overlap screen/terry: none
   overlap log/terry: none
@@ -75,7 +75,7 @@ pane-typing.png:
   log rect (12.0,888.4)-(972.0,1098.4) size=960.0x210.0
   log content bbox (26.0,894.0)-(962.0,1050.0)
   terry rect (1388.0,140.5)-(1908.0,1229.0) size=520.0x1088.5
-  terry content bbox (1388.0,142.0)-(1907.0,1213.0)
+  terry content bbox (1388.0,149.0)-(1813.0,1213.0)
   bubble: MISSING
   overlap screen/log: none
   overlap screen/terry: none
