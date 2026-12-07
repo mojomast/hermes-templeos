@@ -587,25 +587,28 @@ export function bbsChip(status, loaded = true) {
     return { state: "loading", label: "BBS checking", title: "Waiting for the first status reply." };
   }
   if (raw && typeof raw === "object") {
+    if (raw.enabled === false && raw.endpoint_set === false) {
+      return { state: "idle", label: "BBS not set up", title: "The BBS is off and has no host. Set an endpoint in bbs.json / TOH_BBS_ENDPOINT, or press Use community server." };
+    }
     if (raw.enabled === false) {
       return { state: "idle", label: "BBS off", title: "The BBS is turned off (bbs.json enabled:false or TOH_BBS_ENABLED=0)." };
     }
     if (raw.joining || raw.state === "joining") {
-      return { state: "loading", label: "BBS joining", title: "Signing up the human, then the agent, on the community BBS." };
+      return { state: "loading", label: "BBS joining", title: "Signing up the human, then the agent, on your configured BBS." };
     }
     if (raw.joined === true) {
       const account = raw.account ? String(raw.account) : "";
       return {
         state: "ok",
         label: "BBS joined",
-        title: account ? "Joined the community BBS as " + account + "." : "Joined the community BBS.",
+        title: account ? "Joined the BBS as " + account + "." : "Joined the BBS.",
       };
     }
     if (raw.error) {
-      return { state: "error", label: "BBS error", title: "The community BBS reported an error. The guest still runs locally." };
+      return { state: "error", label: "BBS error", title: "The BBS reported an error. The guest still runs locally." };
     }
     if (raw.enabled === true) {
-      return { state: "warn", label: "BBS not joined", title: "Press Join BBS, or run templeos_vm op=bbs_join." };
+      return { state: "warn", label: "BBS not joined", title: "Press Join BBS in this pane. Only a person can join; the agent cannot." };
     }
     return { state: "idle", label: "BBS idle", title: "The BBS has not reported a session yet." };
   }
@@ -616,6 +619,13 @@ export function bbsChip(status, loaded = true) {
     return { state: state, label: "BBS " + value, title: "BBS status from the guest." };
   }
   return { state: "empty", label: "BBS idle", title: "The BBS has not reported a session yet." };
+}
+
+export function bbsOptInVisible(status, loaded = true) {
+  if (!loaded) return false;
+  const raw = status && status.bbs;
+  if (!raw || typeof raw !== "object") return false;
+  return raw.enabled === false && raw.endpoint_set === false;
 }
 
 export function bbsJoinVisible(status, loaded = true) {

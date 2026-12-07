@@ -1005,14 +1005,23 @@ def settings_payload(body: dict[str, Any] | None = None) -> dict[str, Any]:
 
     Also persists the optional preinstalled Temple of Hermes disk toggle and
     path. No tool schema changes: the pane keeps using this existing route.
+
+    The BBS keys (``bbs_use_community``, ``bbs_enabled``, ``bbs_join``) are the
+    human-only path: they are reachable from the pane over ``ctx.rest`` and are
+    not exposed through any model tool.
     """
     body = body or {}
-    bbs_touched = "bbs_enabled" in body or bool(body.get("bbs_join"))
+    bbs_touched = (
+        "bbs_enabled" in body or bool(body.get("bbs_join")) or bool(body.get("bbs_use_community"))
+    )
     if bbs_touched:
         from templeos import bbs as bbs_mod
         from templeos.session import bbs_join
 
         try:
+            if body.get("bbs_use_community"):
+                # Explicit human opt-in from the pane; never a default.
+                bbs_mod.use_community_server()
             if "bbs_enabled" in body:
                 bbs_mod.set_enabled(bool(body.get("bbs_enabled")))
         except bbs_mod.BbsError as exc:

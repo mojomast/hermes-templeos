@@ -1,9 +1,10 @@
 """HBBS/1 host bridge for the allow-list destination ``bbs``.
 
 This module is the host/plugin side of Temple of Hermes BBS transport.  The
-community Temple of Hermes BBS is built in at ``tls://toh.rizz.click:9443`` and
-is on by default.  The human can opt out with ``enabled: false`` in
-``$TEMPLEOS_HOME/bbs.json`` or ``TOH_BBS_ENABLED=0``.  Host-side creds live under
+BBS is **off by default** and has **no built-in host**: it stays off until the
+human sets an endpoint in ``$TEMPLEOS_HOME/bbs.json`` or ``TOH_BBS_ENDPOINT`` (or
+presses the pane's explicit "Use community server" opt-in).  ``enabled: false``
+or ``TOH_BBS_ENABLED=0`` turns a configured BBS off again.  Host-side creds live under
 ``$TEMPLEOS_HOME/bbs/`` as mode-0600 files: a human account and an agent account
 owned by that human.
 
@@ -11,9 +12,10 @@ Security invariants
 -------------------
 * The only accepted destination is the literal allow-list name ``bbs``.
   A guest can never pass a host, port, URL, or endpoint to this module.
-* The endpoint defaults to the compiled-in community server.  The human may
-  still override it in the host environment or ``$TEMPLEOS_HOME/bbs.json``.
-  A guest has no path to either.  There is no plaintext transport.
+* There is no default endpoint.  Only the human sets it, in the host
+  environment, ``$TEMPLEOS_HOME/bbs.json`` or the pane's explicit opt-in.
+  A guest and the model have no path to either.  There is no plaintext
+  transport.
 * TLS certificate and hostname validation are always enabled.  There is no
   "insecure" switch.
 * Request and response bodies are never logged.  The optional debug log records
@@ -71,12 +73,11 @@ ENV_REQUEST_TIMEOUT = "TOH_BBS_REQUEST_TIMEOUT_S"
 
 CONFIG_FILE = "bbs.json"
 
-# Public community Temple of Hermes BBS (HBBS/1).  It is built in and enabled
-# by default so agents never need to probe DNS, ports, or vhosts.
-DEFAULT_ENDPOINT = "tls://toh.rizz.click:9443"
-DEFAULT_HOST = "toh.rizz.click"
-DEFAULT_PORT = 9443
-DEFAULT_SERVER_NAME = "toh.rizz.click"
+# Public community Temple of Hermes BBS (HBBS/1), run by an individual.  It is
+# NOT a default: nothing connects to it unless the human presses the pane's
+# "Use community server" opt-in (``use_community_server``), which writes it to
+# bbs.json.  Configure any other endpoint with bbs.json / TOH_BBS_ENDPOINT.
+COMMUNITY_ENDPOINT = "tls://toh.rizz.click:9443"
 HUMAN_CREDS_NAME = "human.creds"
 AGENT_CREDS_NAME = "agent.creds"
 HUMAN_JSON_PREFIX = "human-"
@@ -160,9 +161,10 @@ _FALSE = frozenset({"", "0", "false", "no", "off"})
 _LOG = logging.getLogger("templeos.bbs")
 
 FIXES: dict[str, str] = {
-    "bbs_disabled": "The BBS is turned off (bbs.json enabled:false or TOH_BBS_ENABLED=0); enable it to connect.",
+    "bbs_disabled": "The BBS is turned off (bbs.json enabled:false or TOH_BBS_ENABLED=0); a human can turn it on in the pane.",
+    "bbs_not_configured": "No BBS endpoint is set. A human sets one in bbs.json / TOH_BBS_ENDPOINT or opts in from the pane.",
     "destination_not_allowed": "Use the allow-list destination name bbs; never pass host:port.",
-    "bbs_config_error": "Use the built-in community BBS, or fix the host endpoint in bbs.json / TOH_BBS_ENDPOINT.",
+    "bbs_config_error": "A human should fix the endpoint in bbs.json / TOH_BBS_ENDPOINT.",
     "bbs_tls_error": "Fix the TLS trust roots or server certificate; plaintext fallback is not allowed.",
     "bbs_unreachable": "Check host connectivity to the community BBS and retry; do not probe other hosts or ports.",
     "bbs_closed": "Reconnect and authenticate again; HBBS/1 requires AUTH on every connection.",
@@ -217,6 +219,12 @@ class BbsDestinationError(BbsError):
 
 class BbsDisabledError(BbsError):
     code = "bbs_disabled"
+
+
+class BbsNotConfiguredError(BbsError):
+    """No endpoint has been set by the human (the BBS ships off, with no host)."""
+
+    code = "bbs_not_configured"
 
 
 class BbsConfigError(BbsError):
@@ -281,6 +289,9 @@ class BbsConfig:
     ca_file: Path | None
     connect_timeout_s: float
     request_timeout_s: float
+    # True once the human has set an endpoint (bbs.json / TOH_BBS_ENDPOINT).
+    # ``enabled`` is True only when configured and not switched off.
+    configured: bool = True
 
 
 @dataclass(frozen=True)
@@ -715,7 +726,7 @@ def read_credentials(path: str | os.PathLike[str] | None = None) -> dict[str, st
     """Read a host credentials file as a mapping.  Never logs its contents.
 
     Missing or unreadable files return an empty mapping so callers can fall
-    through to a fresh ``templeos_vm op=bbs_join``.
+    through to a fresh join from the pane.
     """
 
     target = _credential_path(path)
@@ -902,14 +913,15 @@ def extract_tokens(data: Mapping[str, Any]) -> tuple[str, str, str | None]:
     return access, refresh, account
 
 
-def set_enabled(enabled: bool) -> Path:
-    """Persist the host on/off switch in ``$TEMPLEOS_HOME/bbs.json``.
+def _write_config(update: Mapping[str, Any]) -> Path:
+    """Merge ``update`` into ``$TEMPLEOS_HOME/bbs.json`` (mode 0600, atomic).
 
-    Only the ``enabled`` key is written; endpoint overrides live in the same
-    file only when the human edits it directly.  Environment still wins.
+    Existing keys such as a human-set ``endpoint`` or ``ca_file`` are kept.
     """
 
     path = home() / CONFIG_FILE
+    current = _read_config_file()
+    current.update(update)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         fd, temp_name = tempfile.mkstemp(prefix=".bbs-", dir=str(path.parent))
@@ -918,7 +930,7 @@ def set_enabled(enabled: bool) -> Path:
     try:
         os.fchmod(fd, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            json.dump({"enabled": bool(enabled)}, handle, sort_keys=True)
+            json.dump(current, handle, sort_keys=True)
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
@@ -931,6 +943,34 @@ def set_enabled(enabled: bool) -> Path:
             pass
         raise BbsConfigError("BBS config cannot be written.", code="bbs_config_error") from None
     return path
+
+
+def set_enabled(enabled: bool) -> Path:
+    """Persist the host on/off switch in ``$TEMPLEOS_HOME/bbs.json``.
+
+    Only the ``enabled`` key changes; a human-set ``endpoint`` is preserved.
+    Turning it on does nothing until an endpoint is configured.  Environment
+    still wins.
+    """
+
+    return _write_config({"enabled": bool(enabled)})
+
+
+def set_endpoint(endpoint: str) -> Path:
+    """Persist a human-chosen TLS endpoint (validated) and enable the BBS."""
+
+    parse_endpoint(endpoint)
+    return _write_config({"endpoint": endpoint.strip(), "enabled": True})
+
+
+def use_community_server() -> Path:
+    """The pane's explicit one-click opt-in to the community server.
+
+    Only the human pane route calls this.  It is never a default and is not
+    reachable from the model tools or from a guest.
+    """
+
+    return set_endpoint(COMMUNITY_ENDPOINT)
 
 
 # --- configuration ---------------------------------------------------------
@@ -1079,17 +1119,19 @@ def _resolve_ca_file(raw: Any) -> Path | None:
 def load_config(environ: Mapping[str, str] | None = None) -> BbsConfig:
     """Load host config, with environment values overriding the config file.
 
-    The community BBS is enabled by default with the compiled-in public
-    endpoint.  ``enabled: false`` in the config file or ``TOH_BBS_ENABLED=0``
-    turns it off.  A file or environment endpoint still overrides the default.
-    Configuration errors never echo the endpoint or a filesystem path.
+    The BBS ships **off with no built-in host**.  It is enabled only when the
+    human has set an endpoint (``endpoint`` in ``$TEMPLEOS_HOME/bbs.json`` or
+    ``TOH_BBS_ENDPOINT``) and has not turned it off with ``enabled: false`` /
+    ``TOH_BBS_ENABLED=0``.  With no endpoint the result has ``enabled=False``
+    and ``configured=False``.  Configuration errors never echo the endpoint or
+    a filesystem path.
     """
 
     env = os.environ if environ is None else environ
     file_cfg = _read_config_file()
 
     enabled = True
-    endpoint: Any = file_cfg.get("endpoint", DEFAULT_ENDPOINT)
+    endpoint: Any = file_cfg.get("endpoint")
     server_name: Any = file_cfg.get("server_name")
     ca_file: Any = file_cfg.get("ca_file")
     connect_timeout: Any = file_cfg.get("connect_timeout_s")
@@ -1102,8 +1144,6 @@ def load_config(environ: Mapping[str, str] | None = None) -> BbsConfig:
         enabled = _parse_bool(env.get(ENV_ENABLED), name=ENV_ENABLED)
     if ENV_ENDPOINT in env:
         endpoint = env.get(ENV_ENDPOINT)
-    if endpoint in (None, ""):
-        endpoint = DEFAULT_ENDPOINT
     if ENV_SERVER_NAME in env:
         server_name = env.get(ENV_SERVER_NAME)
     if ENV_CA_FILE in env:
@@ -1116,7 +1156,11 @@ def load_config(environ: Mapping[str, str] | None = None) -> BbsConfig:
     connect_s = _parse_timeout(connect_timeout, name="connect_timeout_s", default=CONNECT_TIMEOUT_S)
     request_s = _parse_timeout(request_timeout, name="request_timeout_s", default=REQUEST_TIMEOUT_S)
 
-    if not enabled:
+    configured = isinstance(endpoint, str) and bool(endpoint.strip())
+    if endpoint not in (None, "") and not isinstance(endpoint, str):
+        raise BbsConfigError("The TLS endpoint must be a string.", code="bbs_config_error")
+
+    if not (enabled and configured):
         return BbsConfig(
             enabled=False,
             host="",
@@ -1125,6 +1169,7 @@ def load_config(environ: Mapping[str, str] | None = None) -> BbsConfig:
             ca_file=None,
             connect_timeout_s=connect_s,
             request_timeout_s=request_s,
+            configured=configured,
         )
 
     host, port = parse_endpoint(endpoint)
@@ -1140,6 +1185,7 @@ def load_config(environ: Mapping[str, str] | None = None) -> BbsConfig:
         ca_file=_resolve_ca_file(ca_file),
         connect_timeout_s=connect_s,
         request_timeout_s=request_s,
+        configured=True,
     )
 
 
@@ -1603,11 +1649,16 @@ class BbsClient:
         return self._sock is not None
 
     def connect(self) -> "BbsClient":
-        """Open the configured TLS endpoint.  Enabled by default; never plaintext."""
+        """Open the human-configured TLS endpoint.  Off until set; never plaintext."""
 
         if self._sock is not None:
             return self
         config = load_config()
+        if not config.configured:
+            raise BbsNotConfiguredError(
+                "No BBS endpoint is configured; a human must set one.",
+                code="bbs_not_configured",
+            )
         if not config.enabled:
             raise BbsDisabledError(
                 "The bbs destination is disabled in host config.",

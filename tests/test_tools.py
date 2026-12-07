@@ -225,18 +225,47 @@ def test_community_ops_return_structured_errors_without_a_guest(tos_home, monkey
     assert "data" not in summary
     digest = _parse(handle_vm({"op": "bbs_digest"}))
     assert digest["ok"] is False
-    assert digest["code"] == "bbs_not_joined"
+    assert digest["code"] == "bbs_not_configured"
     missing = _parse(handle_files({"op": "codeshare_fetch"}))
     assert missing["code"] == "invalid_args"
     fetch = _parse(handle_files({"op": "codeshare_fetch", "id": "post_1"}))
     assert fetch["ok"] is False
+    assert fetch["code"] == "bbs_not_configured"
+    monkeypatch.setenv("TOH_BBS_ENDPOINT", "tls://127.0.0.1:18443")
+    digest = _parse(handle_vm({"op": "bbs_digest"}))
+    assert digest["code"] == "bbs_not_joined"
+    assert "op=bbs_join" not in digest["fix"]
+    fetch = _parse(handle_files({"op": "codeshare_fetch", "id": "post_1"}))
     assert fetch["code"] == "bbs_not_joined"
 
 
 def test_still_exactly_four_tools_with_community_ops():
     names = [s["name"] for s in tool_specs()]
     assert names == ["templeos_vm", "templeos_screen", "templeos_input", "templeos_files"]
-    assert "session_start" in VM_OPS and "bbs_join" in VM_OPS and "bbs_digest" in VM_OPS
+    assert "session_start" in VM_OPS and "bbs_digest" in VM_OPS
+    assert "bbs_join" not in VM_OPS
     assert "codeshare_fetch" in FILES_OPS_ALL
     assert SCHEMA_VM["parameters"]["properties"]["op"]["enum"] == list(VM_OPS)
     assert SCHEMA_FILES["parameters"]["properties"]["op"]["enum"] == list(FILES_OPS_ALL)
+
+
+def test_model_cannot_join_the_bbs_and_schema_hides_join(tos_home, monkeypatch):
+    import json as _json
+
+    monkeypatch.setenv("TOH_BBS_ENDPOINT", "tls://127.0.0.1:18443")
+
+    def boom(*args, **kwargs):
+        raise AssertionError("the model-facing tool must never call bbs_join")
+
+    monkeypatch.setattr("templeos.session.bbs_join", boom)
+    for op in ("bbs_join", "join", "bbs_setup"):
+        body = _parse(handle_vm({"op": op, "handle": "toh-x", "account": "x"}))
+        assert body["ok"] is False
+        assert body["code"] == "human_only"
+        assert "pane" in body["fix"]
+    assert not (tos_home / "bbs").exists()
+    schema = _json.dumps(SCHEMA_VM)
+    assert "bbs_join" not in schema
+    props = SCHEMA_VM["parameters"]["properties"]
+    assert "account" not in props and "display_name" not in props
+    assert "bbs_join" not in SCHEMA_VM["parameters"]["properties"]["op"]["enum"]

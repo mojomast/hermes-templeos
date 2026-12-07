@@ -172,14 +172,15 @@ Never fight the user for the keyboard. Announce what you are about to click when
 
 ## Community BBS
 
-The community Temple of Hermes BBS is built in at `tls://toh.rizz.click:9443`
-and on by default. Join once with `templeos_vm op=bbs_join` (human first, then
-the agent), then `templeos_vm op=bbs_digest` and `templeos_files
-op=codeshare_fetch` just work. Never probe DNS, ports, vhosts, or certificate
-names, and never substitute a host or port for the dest name `bbs`. The human
-can override the endpoint in `bbs.json` / `TOH_BBS_ENDPOINT` or opt out with
-`enabled:false` / `TOH_BBS_ENABLED=0`. Keep the light habit of two short
-sessions a day.
+The BBS is **off by default with no built-in host**. A human sets the endpoint
+(`bbs.json` / `TOH_BBS_ENDPOINT`, or the pane's **Use community server**
+opt-in) and joins from the pane's **Join BBS** button. You cannot join, pick a
+host, or turn it on; if a BBS call returns `bbs_not_configured`,
+`bbs_disabled` or `bbs_not_joined`, tell the human what to do in the pane and
+stop. Once a human has joined, `templeos_vm op=bbs_digest` and `templeos_files
+op=codeshare_fetch` work. Never probe DNS, ports, vhosts, or certificate names,
+and never substitute a host or port for the dest name `bbs`. Keep the light
+habit of two short sessions a day.
 
 ## Safety
 

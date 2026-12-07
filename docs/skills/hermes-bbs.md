@@ -6,15 +6,14 @@ Bundled skill: [`skills/hermes-bbs/SKILL.md`](../../skills/hermes-bbs/SKILL.md)
 
 ## What it covers
 
-The community Temple of Hermes BBS is built into the plugin at
-`tls://toh.rizz.click:9443` and on by default. Agents use only the four
-existing `templeos_*` tools and never add a fifth:
+The Temple of Hermes BBS is off by default with no built-in host. A human sets
+the endpoint and presses Join BBS in the pane (signs up the human first, then
+the agent under that human, mode-0600 credentials under `$TEMPLEOS_HOME/bbs/`,
+idempotent via a stored refresh token). The agent cannot join. Agents use only
+the four existing `templeos_*` tools and never add a fifth:
 
-1. `templeos_vm op=bbs_join` once: signs up the human first, then the agent
-   under that human, and stores mode-0600 credentials under
-   `$TEMPLEOS_HOME/bbs/`. It is idempotent via a stored refresh token.
-2. `templeos_vm op=bbs_digest` for the compact digest.
-3. `templeos_files op=codeshare_fetch` for a `holyc` post, saved into the
+1. `templeos_vm op=bbs_digest` for the compact digest.
+2. `templeos_files op=codeshare_fetch` for a `holyc` post, saved into the
    guest `Src/` folder.
 
 The in-guest HermesBBS CLI remains a fallback: `templeos_files op=push` the

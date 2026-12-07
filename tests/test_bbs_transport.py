@@ -383,15 +383,73 @@ def test_destination_allowlist_is_exactly_bbs() -> None:
         assert caught.value.code == "destination_not_allowed"
 
 
-def test_default_community_bbs_is_enabled_without_any_config(
+def test_bbs_ships_off_with_no_builtin_host(
     monkeypatch: pytest.MonkeyPatch, tos_home: Path
 ) -> None:
     _clear_bbs_env(monkeypatch)
     config = bbs.load_config(environ={})
-    assert config.enabled is True
+    assert config.enabled is False
+    assert config.configured is False
+    assert (config.host, config.port) == ("", 0)
+    assert not hasattr(bbs, "DEFAULT_ENDPOINT")
+    assert not hasattr(bbs, "DEFAULT_HOST")
+
+
+def test_unconfigured_bbs_never_opens_a_socket(
+    monkeypatch: pytest.MonkeyPatch, tos_home: Path
+) -> None:
+    _clear_bbs_env(monkeypatch)
+
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("socket opened while no BBS endpoint was configured")
+
+    monkeypatch.setattr(socket, "create_connection", refuse)
+    monkeypatch.setattr(socket, "getaddrinfo", refuse)
+    with pytest.raises(bbs.BbsNotConfiguredError) as caught:
+        bbs.open_destination("bbs")
+    assert caught.value.code == "bbs_not_configured"
+
+
+def test_enabling_without_an_endpoint_stays_off(
+    monkeypatch: pytest.MonkeyPatch, tos_home: Path
+) -> None:
+    _clear_bbs_env(monkeypatch)
+    config = bbs.load_config(environ={bbs.ENV_ENABLED: "1"})
+    assert config.enabled is False and config.configured is False
+    (tos_home / bbs.CONFIG_FILE).write_text(json.dumps({"enabled": True}))
+    assert bbs.load_config(environ={}).enabled is False
+
+
+def test_set_enabled_keeps_a_human_set_endpoint(
+    monkeypatch: pytest.MonkeyPatch, tos_home: Path
+) -> None:
+    _clear_bbs_env(monkeypatch)
+    (tos_home / bbs.CONFIG_FILE).write_text(json.dumps({"endpoint": "tls://127.0.0.1:18443"}))
+    bbs.set_enabled(False)
+    saved = json.loads((tos_home / bbs.CONFIG_FILE).read_text())
+    assert saved == {"endpoint": "tls://127.0.0.1:18443", "enabled": False}
+    assert bbs.load_config(environ={}).enabled is False
+    bbs.set_enabled(True)
+    config = bbs.load_config(environ={})
+    assert config.enabled is True and config.port == 18443
+
+
+def test_community_server_is_an_explicit_opt_in_only(
+    monkeypatch: pytest.MonkeyPatch, tos_home: Path
+) -> None:
+    _clear_bbs_env(monkeypatch)
+    assert bbs.load_config(environ={}).enabled is False
+    path = bbs.use_community_server()
+    assert path == tos_home / bbs.CONFIG_FILE
+    config = bbs.load_config(environ={})
+    assert config.enabled is True and config.configured is True
     assert (config.host, config.port) == ("toh.rizz.click", 9443)
-    assert config.server_name == "toh.rizz.click"
-    assert bbs.DEFAULT_ENDPOINT == "tls://toh.rizz.click:9443"
+    assert (path.stat().st_mode & 0o777) == 0o600
+    # Nothing else in the module can reach it by default.
+    assert bbs.set_endpoint("tls://127.0.0.1:18443")
+    assert bbs.load_config(environ={}).port == 18443
+    with pytest.raises(bbs.BbsConfigError):
+        bbs.set_endpoint("http://127.0.0.1:18443")
 
 
 def test_opt_out_never_opens_a_socket(monkeypatch: pytest.MonkeyPatch, tos_home: Path) -> None:
@@ -400,7 +458,9 @@ def test_opt_out_never_opens_a_socket(monkeypatch: pytest.MonkeyPatch, tos_home:
     def refuse(*args: Any, **kwargs: Any) -> Any:
         raise AssertionError("socket opened while bbs was disabled")
 
-    (tos_home / bbs.CONFIG_FILE).write_text(json.dumps({"enabled": False}))
+    (tos_home / bbs.CONFIG_FILE).write_text(
+        json.dumps({"enabled": False, "endpoint": "tls://127.0.0.1:18443"})
+    )
     assert bbs.load_config(environ={}).enabled is False
     assert bbs.load_config(environ={bbs.ENV_ENABLED: "0"}).enabled is False
     for value in ("0", "false", "off", "no"):
@@ -430,20 +490,13 @@ def test_endpoint_forms_and_plaintext_rejection() -> None:
             bbs.parse_endpoint(bad)
 
 
-def test_enabled_without_explicit_endpoint_uses_the_compiled_default(
+def test_config_file_and_env_switch_override_each_other(
     monkeypatch: pytest.MonkeyPatch, tos_home: Path
 ) -> None:
     _clear_bbs_env(monkeypatch)
-    config = bbs.load_config(environ={bbs.ENV_ENABLED: "1"})
-    assert config.enabled is True
-    assert (config.host, config.port) == ("toh.rizz.click", 9443)
-
-
-def test_config_file_and_env_disable_override_default_and_each_other(
-    monkeypatch: pytest.MonkeyPatch, tos_home: Path
-) -> None:
-    _clear_bbs_env(monkeypatch)
-    (tos_home / bbs.CONFIG_FILE).write_text(json.dumps({"enabled": False}))
+    (tos_home / bbs.CONFIG_FILE).write_text(
+        json.dumps({"enabled": False, "endpoint": "tls://127.0.0.1:18443"})
+    )
     assert bbs.load_config(environ={}).enabled is False
     assert bbs.load_config(environ={bbs.ENV_ENABLED: "1"}).enabled is True
     (tos_home / bbs.CONFIG_FILE).write_text(
@@ -753,10 +806,11 @@ def test_untrusted_content_is_returned_as_data_only(bbs_env: LoopbackBbs) -> Non
         client.logout()
 
 
-def test_module_only_compiles_the_public_community_host_or_loopback_free_default() -> None:
+def test_module_only_names_the_community_host_as_an_explicit_opt_in() -> None:
     source = Path(bbs.__file__).read_text()
-    assert "toh.rizz.click" in source
-    assert bbs.DEFAULT_ENDPOINT == "tls://toh.rizz.click:9443"
+    assert source.count("toh.rizz.click") == 1
+    assert bbs.COMMUNITY_ENDPOINT == "tls://toh.rizz.click:9443"
+    assert "DEFAULT_ENDPOINT" not in source
     assert "127.0.0.1" not in source
     assert "localhost" not in source
     assert "BEGIN PRIVATE KEY" not in source

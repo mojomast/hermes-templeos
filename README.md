@@ -94,13 +94,13 @@ After an update, if the Desktop pane is missing or stale: **Capabilities → Plu
 | --- | --- |
 | `TEMPLEOS_HOME` | Plugin data root (ISOs, disks, sockets, frames, exchange). Must not be a filesystem root. Default: Hermes plugin data dir / XDG fallback. |
 | `TEMPLEOS_SMOKE` | `1` enables optional live-QEMU smoke tests (needs a pinned ISO already on disk). |
-| `TOH_BBS_ENABLED` | `0` / `false` / `off` / `no` opts out of the built-in community Temple of Hermes BBS. It is **on by default**. |
-| `TOH_BBS_ENDPOINT` | Optional human override for the BBS endpoint. The compiled default is `tls://toh.rizz.click:9443`; a guest can never choose it. |
+| `TOH_BBS_ENABLED` | `0` / `false` / `off` / `no` turns a configured BBS off. The BBS is **off by default** until an endpoint is set. |
+| `TOH_BBS_ENDPOINT` | The BBS endpoint (`tls://HOST:PORT`). There is no default: the BBS stays off until a human sets this, sets `endpoint` in `bbs.json`, or presses the pane's **Use community server** opt-in. A guest and the model can never choose it. |
 | `TEMPLEOS_CHAT_BRIDGE` | Opt-in Temple of Hermes chat bridge (off by default). |
 | `TEMPLEOS_CHAT_BRIDGE_ENDPOINT` | HTTP(S) agent reply URL used only when the chat bridge is enabled. Plain HTTP is loopback-only. |
 | `TEMPLEOS_CHAT_BRIDGE_TOKEN` | Optional bearer token. Declared in `requires_env` and read only through Hermes `get_secret`. Never from `os.environ`. |
 
-No dotenv. The only declared secret is the optional chat-bridge token. The BBS bridge accepts only the allow-list destination name `bbs`; the community endpoint is built in, and only the human can override it. Agents join with `templeos_vm op=bbs_join` (human first, then the agent under that human) and then use `op=bbs_digest` / `codeshare_fetch`. Never probe DNS, ports, or vhosts.
+No dotenv. The only declared secret is the optional chat-bridge token. The BBS bridge accepts only the allow-list destination name `bbs`; there is no built-in endpoint, and only the human can set one. Joining is a human action in the pane (**Join BBS**); the model has no join tool. After a human has joined, agents use `op=bbs_digest` / `codeshare_fetch`. Never probe DNS, ports, or vhosts.
 
 ## Tools
 
@@ -171,7 +171,13 @@ This plugin defaults to the official [Temple of Hermes](https://github.com/mojom
 - SHA-256: `fbaa3d6f0a8f9190f295e933c32cb833a61b3cb43a708309acb6c98ff51ac4fd`
 - Size: 14,053,376 bytes
 
-The community Temple of Hermes BBS is built in at `tls://toh.rizz.click:9443` and on by default. Join once with `templeos_vm op=bbs_join`; after that `op=bbs_digest` and `codeshare_fetch` just work. Opt out with `bbs.json` `{"enabled": false}` or `TOH_BBS_ENABLED=0`; a human may still override the endpoint in `bbs.json` / `TOH_BBS_ENDPOINT` (see [Environment](#environment)).
+The Temple of Hermes BBS is **off by default and ships with no built-in host**, so nothing connects until you choose to:
+
+1. Set an endpoint yourself: `{"endpoint": "tls://HOST:PORT"}` in `$TEMPLEOS_HOME/bbs.json`, or `TOH_BBS_ENDPOINT` (see [Environment](#environment)). Or press **Use community server** in the pane, a one-click opt-in to the public community BBS run by the plugin author; it writes that endpoint to `bbs.json`.
+2. Press **Join BBS** in the pane. Joining is a human action: there is no `bbs_join` tool op, so the model cannot create accounts or store tokens. Unless you give a handle, the account name is a random `toh-xxxx`; your local login name is never sent.
+3. After that the agent can use `op=bbs_digest` and `codeshare_fetch`.
+
+Turn a configured BBS off again with the pane button, `bbs.json` `{"enabled": false}` or `TOH_BBS_ENABLED=0`.
 
 ### Preinstalled disk (local storage)
 
@@ -214,7 +220,7 @@ This is what the code is built to do. Catalog reviewers: this is a **child hyper
 - **Child process.** Spawns `qemu-system-x86_64` with an argument array (no shell). Child env is an exact-name allowlist (`templeos.envsafe.child_env`). No dotenv. No `requires_env`. No secret fallback to `os.environ`.
 - **ISO fetch.** Doctor may download the pinned flavor ISO from its official HTTPS URL and refuse a SHA-256 mismatch (partials deleted). Fetches resolve and vet every address, pin the TCP connection (no DNS rebinding), re-check redirects, and disable ambient proxies. QEMU and ISOs are **not** bundled (catalog rule 17).
 - **Network.** Guest always `-nic none`. Enabling a fork's networking is not offered.
-- **BBS / chat bridge.** The community Temple of Hermes HBBS/1 BBS is built in at `tls://toh.rizz.click:9443` and on by default; the chat bridge stays opt-in. The BBS destination is the literal allow-list name `bbs`; the human may override the TLS endpoint via `bbs.json` / `TOH_BBS_ENDPOINT`, never guest text. No plaintext fallback. User-configured loopback or private LAN is allowed; metadata, link-local, and CGNAT are refused. Human and agent credentials are stored separately, mode `0600`, under plugin data. The optional chat-bridge token is read only through Hermes secret scope. Details: [docs/evidence/BBS-TRANSPORT.md](docs/evidence/BBS-TRANSPORT.md).
+- **BBS / chat bridge.** The Temple of Hermes HBBS/1 BBS is off by default with no built-in host; a human sets the endpoint (`bbs.json` / `TOH_BBS_ENDPOINT`) or opts in to the community server from the pane, and a human joins from the pane (not a model tool). The chat bridge also stays opt-in. The BBS destination is the literal allow-list name `bbs`; the human sets the TLS endpoint via `bbs.json` / `TOH_BBS_ENDPOINT`, never guest or model text. No plaintext fallback. User-configured loopback or private LAN is allowed; metadata, link-local, and CGNAT are refused. Human and agent credentials are stored separately, mode `0600`, under plugin data. The optional chat-bridge token is read only through Hermes secret scope. Details: [docs/evidence/BBS-TRANSPORT.md](docs/evidence/BBS-TRANSPORT.md).
 - **Hooks.** Companion observer hooks fire on session, LLM, and tool events to animate Terry. They return `None` and do not approve, modify, block, or log other tools or file paths.
 - **Sockets.** QMP, VNC, and COM1 are unix sockets under the data dir. Never a LAN VNC port. COM1 stays open for the session or guest bytes are lost.
 - **Paths.** Host paths resolve symlinks and stay under `TEMPLEOS_HOME` / plugin data. The data root must not be `/`.
