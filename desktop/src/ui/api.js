@@ -59,6 +59,7 @@ export function createApi(rest) {
     setup: (body) => call("/setup", { method: "POST", body: body || {} }),
     settings: (body) => (body ? call("/settings", { method: "POST", body }) : call("/settings")),
     bbsJoin: (body) => call("/settings", { method: "POST", body: { ...(body || {}), bbs_join: true } }),
+    bbsUseCommunity: () => call("/settings", { method: "POST", body: { bbs_use_community: true } }),
     bbsEnabled: (enabled) => call("/settings", { method: "POST", body: { bbs_enabled: !!enabled } }),
     companion: () => call("/companion"),
     companionSet: (body) => call("/companion", { method: "POST", body: body || {} }),

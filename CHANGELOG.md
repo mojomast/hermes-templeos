@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.3.0
+
+Addresses the open Hermes catalog review asks (NousResearch/hermes-agent#153852).
+Behaviour change: the BBS is now opt-in and the model can no longer join it.
+
+- **BBS off by default, no built-in host.** `DEFAULT_ENDPOINT` and the compiled-in
+  `toh.rizz.click` host/port/server name are gone; `load_config()` is enabled only
+  when a human sets an endpoint (`bbs.json` `endpoint` or `TOH_BBS_ENDPOINT`) and
+  has not switched it off. With none set, BBS calls return `bbs_not_configured`
+  and nothing dials out. The pane offers an explicit one-click **Use community
+  server** opt-in (`COMMUNITY_ENDPOINT`, written to `bbs.json` only when a human
+  presses it). `set_enabled()` no longer overwrites a human-set `endpoint` in
+  `bbs.json`. Skill text, README, docs and the catalog draft updated to match.
+- **Joining is a human action.** `templeos_vm op=bbs_join` (and aliases `join`,
+  `bbs_setup`) and the `account` / `display_name` args are removed from the model
+  tool schema; the names now return `human_only`. Joining is the pane's Join BBS
+  button (`/settings` `bbs_join` via `ctx.rest`). BBS errors tell the agent to ask
+  the human instead of running a join op.
+- **No local login name.** The BBS account default is a random `toh-xxxx` handle
+  (or the one the human picks); `getpass.getuser()` is no longer used.
+- **Public API only for the data dir.** `templeos/paths.py` uses
+  `hermes_constants.get_hermes_home()` and no longer imports the private
+  `hermes_cli.plugins.plugin_data_dir`. The data location is unchanged
+  (`<hermes home>/plugin-data/templeos`).
+- Pane: new "BBS not set up" chip state and Use community server button;
+  `desktop/plugin.js` rebuilt.
+
 ## 0.2.3
 
 - `templeos/files.py` now tries HRPC on COM1 before TXFR when the Hermes

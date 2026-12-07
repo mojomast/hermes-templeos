@@ -37,6 +37,7 @@ export {
   logToolKey,
   vmStateChip,
   bbsChip,
+  bbsOptInVisible,
   guestVersionChip,
   paneLayoutMode,
   layoutRegions,

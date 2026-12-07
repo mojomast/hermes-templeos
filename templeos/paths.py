@@ -43,24 +43,12 @@ def _data_home_fallback() -> Path:
     return Path.home() / ".local" / "share" / "hermes-plugins" / PLUGIN_ID
 
 
-def _hermes_plugin_data_dir() -> Path | None:
-    """Ask the host for a profile-aware plugin data dir when the API exists."""
-    try:
-        from hermes_cli.plugins import plugin_data_dir  # type: ignore
-    except Exception:
-        plugin_data_dir = None
-    if callable(plugin_data_dir):
-        try:
-            path = plugin_data_dir(PLUGIN_ID)
-        except TypeError:
-            try:
-                path = plugin_data_dir()
-            except Exception:
-                return None
-        except Exception:
-            return None
-        if path:
-            return Path(path)
+def _hermes_home_data_dir() -> Path | None:
+    """Profile-aware data dir under ``hermes_constants.get_hermes_home()``.
+
+    Uses only the public ``hermes_constants`` helper; no private Hermes module
+    is imported.  Returns ``None`` outside Hermes.
+    """
     try:
         from hermes_constants import get_hermes_home  # type: ignore
     except Exception:
@@ -80,7 +68,7 @@ def home() -> Path:
     if raw and str(raw).strip():
         path = Path(raw).expanduser()
     else:
-        path = _hermes_plugin_data_dir() or _data_home_fallback()
+        path = _hermes_home_data_dir() or _data_home_fallback()
     resolved = path.expanduser().resolve()
     if resolved == resolved.anchor or resolved == Path(resolved.anchor).resolve():
         raise PathError(

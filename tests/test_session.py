@@ -95,7 +95,7 @@ def test_bbs_digest_is_compact_and_treats_text_as_data(tos_home):
     assert "full body must not leak" not in text
 
 
-def test_bbs_digest_without_join_asks_for_the_join_op(tos_home, monkeypatch):
+def _clear_bbs_env(monkeypatch):
     for name in (
         "TOH_BBS_ENABLED",
         "TOH_BBS_ENDPOINT",
@@ -103,18 +103,78 @@ def test_bbs_digest_without_join_asks_for_the_join_op(tos_home, monkeypatch):
         "TOH_BBS_CA_FILE",
     ):
         monkeypatch.delenv(name, raising=False)
+
+
+def _configure_bbs(monkeypatch, endpoint="tls://127.0.0.1:18443"):
+    """A human-set endpoint (the BBS ships off with none)."""
+    _clear_bbs_env(monkeypatch)
+    monkeypatch.setenv("TOH_BBS_ENDPOINT", endpoint)
+
+
+def test_bbs_digest_with_no_endpoint_is_not_configured(tos_home, monkeypatch):
+    _clear_bbs_env(monkeypatch)
+    with pytest.raises(session.OpsError) as caught:
+        session.bbs_digest()
+    assert caught.value.code == "bbs_not_configured"
+    assert "templeos_vm op=bbs_join" not in caught.value.fix
+    assert "human" in caught.value.fix.lower()
+    assert "toh.rizz.click" not in caught.value.fix
+
+
+def test_bbs_digest_without_join_asks_the_human_not_the_model(tos_home, monkeypatch):
+    _configure_bbs(monkeypatch)
     with pytest.raises(session.OpsError) as caught:
         session.bbs_digest()
     assert caught.value.code == "bbs_not_joined"
-    assert "templeos_vm op=bbs_join" in caught.value.fix
+    assert "op=bbs_join" not in caught.value.fix
+    assert "Join BBS" in caught.value.fix
 
 
 def test_bbs_digest_disabled_says_turned_off(tos_home, monkeypatch):
+    _configure_bbs(monkeypatch)
     monkeypatch.setenv("TOH_BBS_ENABLED", "0")
     with pytest.raises(session.OpsError) as caught:
         session.bbs_digest()
     assert caught.value.code == "bbs_disabled"
     assert "turned off" in str(caught.value)
+
+
+def test_bbs_status_distinguishes_unconfigured_from_off(tos_home, monkeypatch):
+    _clear_bbs_env(monkeypatch)
+    body = session.bbs_status()
+    assert body["enabled"] is False and body["endpoint_set"] is False
+    assert body["error"] == "bbs_not_configured"
+    _configure_bbs(monkeypatch)
+    monkeypatch.setenv("TOH_BBS_ENABLED", "0")
+    body = session.bbs_status()
+    assert body["enabled"] is False and body["endpoint_set"] is True
+    assert body["error"] == "bbs_disabled"
+
+
+def test_join_with_no_endpoint_is_refused_and_creates_nothing(tos_home, monkeypatch):
+    _clear_bbs_env(monkeypatch)
+
+    def no_client():
+        raise AssertionError("must not dial when no endpoint is configured")
+
+    with pytest.raises(session.OpsError) as caught:
+        session.bbs_join(client_factory=no_client)
+    assert caught.value.code == "bbs_not_configured"
+    assert not (tos_home / "bbs").exists()
+
+
+def test_default_join_handle_is_random_and_never_the_login_name(monkeypatch):
+    import getpass
+    import re
+
+    monkeypatch.setattr(getpass, "getuser", lambda: "kyle-local-login")
+    handles = {session._random_handle() for _ in range(20)}
+    assert len(handles) > 1
+    for handle in handles:
+        assert re.fullmatch(r"toh-[0-9a-f]{6}", handle)
+        assert "kyle" not in handle
+    source = Path(session.__file__).read_text()
+    assert "getpass" not in source and "getuser" not in source
 
 
 def test_codeshare_fetch_rejects_oversize_before_writing(tos_home):
@@ -314,7 +374,8 @@ class _TokenClient:
         self.closed = True
 
 
-def test_bbs_push_guest_token_refreshes_then_pushes_on_disk(tos_home):
+def test_bbs_push_guest_token_refreshes_then_pushes_on_disk(tos_home, monkeypatch):
+    _configure_bbs(monkeypatch)
     bbs_dir = tos_home / "bbs"
     bbs_dir.mkdir()
     agent = bbs_dir / "agent-ada-agent.json"
@@ -357,7 +418,8 @@ def test_bbs_push_guest_token_refreshes_then_pushes_on_disk(tos_home):
     assert "fresh.access" not in text and "rotated.refresh" not in text
 
 
-def test_bbs_push_guest_token_ignores_a_lone_stale_token_txt(tos_home):
+def test_bbs_push_guest_token_ignores_a_lone_stale_token_txt(tos_home, monkeypatch):
+    _configure_bbs(monkeypatch)
     bbs_dir = tos_home / "bbs"
     bbs_dir.mkdir()
     (bbs_dir / "token.txt").write_text("legacy.access.token.not.real\n", encoding="ascii")
@@ -366,7 +428,8 @@ def test_bbs_push_guest_token_ignores_a_lone_stale_token_txt(tos_home):
     assert caught.value.code == "bbs_not_joined"
 
 
-def test_bbs_push_guest_token_live_path_and_login_verification(tos_home):
+def test_bbs_push_guest_token_live_path_and_login_verification(tos_home, monkeypatch):
+    _configure_bbs(monkeypatch)
     bbs_dir = tos_home / "bbs"
     bbs_dir.mkdir()
     agent = bbs_dir / "agent-ada-agent.json"
@@ -392,7 +455,8 @@ def test_bbs_push_guest_token_live_path_and_login_verification(tos_home):
     assert client.refresh_calls == []
 
 
-def test_bbs_push_guest_token_rejects_an_undocumented_path(tos_home):
+def test_bbs_push_guest_token_rejects_an_undocumented_path(tos_home, monkeypatch):
+    _configure_bbs(monkeypatch)
     with pytest.raises(session.OpsError) as caught:
         session.bbs_push_guest_token(client_factory=lambda: _TokenClient(), guest_path="C:/Temp/token.txt")
     assert caught.value.code == "invalid_args"

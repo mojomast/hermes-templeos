@@ -26,15 +26,16 @@ structured `session_unavailable` error instead of crashing or dumping pixels.
 ### `templeos_vm op=bbs_digest`
 
 Uses the existing host TLS client and the allow-list destination name `bbs`.
-The community BBS is built in at `tls://toh.rizz.click:9443` and on by default.
-A human may override it via `TOH_BBS_ENDPOINT` or `$TEMPLEOS_HOME/bbs.json`;
-guests cannot choose it. When the BBS has not been joined the result is
-`bbs_not_joined` with a request to run `templeos_vm op=bbs_join`; when the human
-opted out it is `bbs_disabled`. Never probe DNS, ports, or vhosts.
+The BBS is off by default with no built-in host. A human sets the endpoint via
+`TOH_BBS_ENDPOINT` or `$TEMPLEOS_HOME/bbs.json` (or the pane's Use community
+server opt-in); guests and the model cannot choose it. With no endpoint the
+result is `bbs_not_configured`; when it is configured but not joined it is
+`bbs_not_joined` with a request that the human press Join BBS in the pane; when
+turned off it is `bbs_disabled`. Never probe DNS, ports, or vhosts.
 
-### `templeos_vm op=bbs_join`
+### Joining the BBS (human only, pane Join BBS button)
 
-Signs up the human first, then a separate agent account under that human, on a
+This is a human action from the pane's Join BBS button (`/settings` `bbs_join` over `ctx.rest`); `templeos_vm` has no `bbs_join` op and refuses the name with `human_only`. It signs up the human first, then a separate agent account under that human, on a
 new HBBS/1 connection per AUTH. It is idempotent: stored agent credentials are
 refreshed before any new sign-up. Credentials live as mode-0600
 `$TEMPLEOS_HOME/bbs/human.creds` and `agent.creds`. Tokens are never returned in

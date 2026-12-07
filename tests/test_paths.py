@@ -38,3 +38,42 @@ def test_home_rejects_filesystem_root(monkeypatch, tmp_path):
     monkeypatch.setenv("TEMPLEOS_HOME", "/")
     with pytest.raises(PathError, match="filesystem root"):
         home()
+
+
+def test_data_dir_uses_public_get_hermes_home_not_private_plugin_api(monkeypatch, tmp_path):
+    import sys
+    import types
+    from pathlib import Path
+
+    from templeos import paths
+
+    monkeypatch.delenv("TEMPLEOS_HOME", raising=False)
+    hermes_home = tmp_path / "hermes-home"
+    fake_constants = types.ModuleType("hermes_constants")
+    fake_constants.get_hermes_home = lambda: hermes_home
+    monkeypatch.setitem(sys.modules, "hermes_constants", fake_constants)
+
+    # A private hermes_cli.plugins.plugin_data_dir must never be consulted.
+    fake_cli = types.ModuleType("hermes_cli")
+    fake_plugins = types.ModuleType("hermes_cli.plugins")
+
+    def private_plugin_data_dir(*args, **kwargs):  # pragma: no cover - must not run
+        raise AssertionError("plugin_data_dir (private API) was used")
+
+    fake_plugins.plugin_data_dir = private_plugin_data_dir
+    fake_cli.plugins = fake_plugins
+    monkeypatch.setitem(sys.modules, "hermes_cli", fake_cli)
+    monkeypatch.setitem(sys.modules, "hermes_cli.plugins", fake_plugins)
+
+    assert home() == (hermes_home / "plugin-data" / paths.PLUGIN_ID).resolve()
+    assert "plugin_data_dir" not in Path(paths.__file__).read_text()
+    assert "hermes_cli" not in Path(paths.__file__).read_text()
+
+
+def test_data_dir_falls_back_outside_hermes(monkeypatch, tmp_path):
+    import sys
+
+    monkeypatch.delenv("TEMPLEOS_HOME", raising=False)
+    monkeypatch.setitem(sys.modules, "hermes_constants", None)  # import raises
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    assert home() == (tmp_path / "xdg" / "hermes-plugins" / "templeos").resolve()

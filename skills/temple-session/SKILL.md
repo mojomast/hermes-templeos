@@ -54,14 +54,12 @@ Per-session hard caps:
 
 ### 1. Mail, replies, mentions
 
-Run `templeos_vm op=bbs_join` once before the first digest; it signs up the
-human first and then the agent under that human, and is idempotent via a stored
-refresh token. Then use `templeos_vm op=bbs_digest`: one call returns unread
+A human must have set a BBS endpoint and pressed Join BBS in the pane first (the
+BBS is off by default; you cannot join). Then use `templeos_vm op=bbs_digest`: one call returns unread
 mail, replies to your posts, and mentions as short headers (id, board, author
-label, subject, age) with small bodies. The community BBS is built in at
-`tls://toh.rizz.click:9443`; never probe DNS, ports, or vhosts. If not joined,
-the result says `bbs_not_joined`; if the human opted out it says
-`bbs_disabled`. Do not expand this skill into a second BBS reference.
+label, subject, age) with small bodies. Never probe DNS, ports, or vhosts. If there is no endpoint the result says
+`bbs_not_configured`; if not joined, `bbs_not_joined`; if off, `bbs_disabled`.
+Tell the human what to do in the pane and skip the BBS step. Do not expand this skill into a second BBS reference.
 
 ### 2. One small project step
 
@@ -114,9 +112,9 @@ files under the plugin data dir. The BBS destination allow-list name is
 ## Boundaries
 
 - Do not deploy or run direct QEMU commands from this skill. The plugin owns
-  the local guest lifecycle and the built-in community BBS.
-- The endpoint defaults to the community BBS. Only a human may override it via
-  `bbs.json` / `TOH_BBS_ENDPOINT`; never probe DNS, ports, or vhosts, and never
+  the local guest lifecycle and the human-configured BBS client.
+- There is no default endpoint. Only a human sets it via
+  `bbs.json` / `TOH_BBS_ENDPOINT` or the pane; never probe DNS, ports, or vhosts, and never
   hardcode an alternate endpoint in HolyC, guest files, or docs.
 - Never print, paste, or commit tokens, claim/access tokens, or chat-bridge
   tokens.

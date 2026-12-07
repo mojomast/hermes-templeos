@@ -71,6 +71,7 @@ function createApi(rest) {
     setup: (body) => call("/setup", { method: "POST", body: body || {} }),
     settings: (body) => (body ? call("/settings", { method: "POST", body }) : call("/settings")),
     bbsJoin: (body) => call("/settings", { method: "POST", body: { ...(body || {}), bbs_join: true } }),
+    bbsUseCommunity: () => call("/settings", { method: "POST", body: { bbs_use_community: true } }),
     bbsEnabled: (enabled) => call("/settings", { method: "POST", body: { bbs_enabled: !!enabled } }),
     companion: () => call("/companion"),
     companionSet: (body) => call("/companion", { method: "POST", body: body || {} }),
@@ -2374,25 +2375,28 @@ function bbsChip(status, loaded = true) {
     return { state: "loading", label: "BBS checking", title: "Waiting for the first status reply." };
   }
   if (raw && typeof raw === "object") {
+    if (raw.enabled === false && raw.endpoint_set === false) {
+      return { state: "idle", label: "BBS not set up", title: "The BBS is off and has no host. Set an endpoint in bbs.json / TOH_BBS_ENDPOINT, or press Use community server." };
+    }
     if (raw.enabled === false) {
       return { state: "idle", label: "BBS off", title: "The BBS is turned off (bbs.json enabled:false or TOH_BBS_ENABLED=0)." };
     }
     if (raw.joining || raw.state === "joining") {
-      return { state: "loading", label: "BBS joining", title: "Signing up the human, then the agent, on the community BBS." };
+      return { state: "loading", label: "BBS joining", title: "Signing up the human, then the agent, on your configured BBS." };
     }
     if (raw.joined === true) {
       const account = raw.account ? String(raw.account) : "";
       return {
         state: "ok",
         label: "BBS joined",
-        title: account ? "Joined the community BBS as " + account + "." : "Joined the community BBS.",
+        title: account ? "Joined the BBS as " + account + "." : "Joined the BBS.",
       };
     }
     if (raw.error) {
-      return { state: "error", label: "BBS error", title: "The community BBS reported an error. The guest still runs locally." };
+      return { state: "error", label: "BBS error", title: "The BBS reported an error. The guest still runs locally." };
     }
     if (raw.enabled === true) {
-      return { state: "warn", label: "BBS not joined", title: "Press Join BBS, or run templeos_vm op=bbs_join." };
+      return { state: "warn", label: "BBS not joined", title: "Press Join BBS in this pane. Only a person can join; the agent cannot." };
     }
     return { state: "idle", label: "BBS idle", title: "The BBS has not reported a session yet." };
   }
@@ -2403,6 +2407,13 @@ function bbsChip(status, loaded = true) {
     return { state: state, label: "BBS " + value, title: "BBS status from the guest." };
   }
   return { state: "empty", label: "BBS idle", title: "The BBS has not reported a session yet." };
+}
+
+function bbsOptInVisible(status, loaded = true) {
+  if (!loaded) return false;
+  const raw = status && status.bbs;
+  if (!raw || typeof raw !== "object") return false;
+  return raw.enabled === false && raw.endpoint_set === false;
 }
 
 function bbsJoinVisible(status, loaded = true) {
@@ -2479,7 +2490,7 @@ function rectsOverlap(a, b, epsilon = 0) {
   );
 }
 
-  return { "DEFAULT_WIDTH": DEFAULT_WIDTH, "DEFAULT_HEIGHT": DEFAULT_HEIGHT, "ZEALOS_WIDTH": ZEALOS_WIDTH, "ZEALOS_HEIGHT": ZEALOS_HEIGHT, "CONTROL_MODES": CONTROL_MODES, "GOLDEN_SNAPSHOT": GOLDEN_SNAPSHOT, "FLAVOR_LABELS": FLAVOR_LABELS, "POLL_VISIBLE_MS": POLL_VISIBLE_MS, "POLL_FOCUSED_MS": POLL_FOCUSED_MS, "POLL_IDLE_MS": POLL_IDLE_MS, "POLL_STOPPED_MS": POLL_STOPPED_MS, "POLL_HIDDEN_MS": POLL_HIDDEN_MS, "POLL_SLOW_MS": POLL_SLOW_MS, "guestSize": guestSize, "flavorLabel": flavorLabel, "FLAVOR_PICKER_IDS": FLAVOR_PICKER_IDS, "shaStateLabel": shaStateLabel, "preferredFlavorId": preferredFlavorId, "selectedFlavorRecord": selectedFlavorRecord, "flavorShaSummary": flavorShaSummary, "DISK_IMAGE_STATE_LABELS": DISK_IMAGE_STATE_LABELS, "diskImageSummary": diskImageSummary, "integerScale": integerScale, "SCREEN_SIZE_KEY": SCREEN_SIZE_KEY, "fitGuestDisplay": fitGuestDisplay, "measureScreenSpace": measureScreenSpace, "maxScreenWidth": maxScreenWidth, "clampScreenWidth": clampScreenWidth, "parseScreenPref": parseScreenPref, "serializeScreenPref": serializeScreenPref, "screenDisplay": screenDisplay, "readStoredScreenPref": readStoredScreenPref, "writeStoredScreenPref": writeStoredScreenPref, "mapPointerToGuest": mapPointerToGuest, "modeLabel": modeLabel, "accelLabel": accelLabel, "statusSummary": statusSummary, "drivingChip": drivingChip, "firstCheck": firstCheck, "checkState": checkState, "checkMissing": checkMissing, "needsOnboarding": needsOnboarding, "pollIntervalMs": pollIntervalMs, "isReleaseHatch": isReleaseHatch, "qcodeFor": qcodeFor, "keyEventToPayload": keyEventToPayload, "nextMode": nextMode, "userMayInput": userMayInput, "formatLogTime": formatLogTime, "logLine": logLine, "COMPACT_BREAKPOINT_PX": COMPACT_BREAKPOINT_PX, "COMPACT_MIN_DOCK_PX": COMPACT_MIN_DOCK_PX, "SLIM_BREAKPOINT_PX": SLIM_BREAKPOINT_PX, "SLIM_MIN_DOCK_PX": SLIM_MIN_DOCK_PX, "SLIM_MAX_DOCK_PX": SLIM_MAX_DOCK_PX, "LOG_FILTERS": LOG_FILTERS, "filterLogEvents": filterLogEvents, "logToolKey": logToolKey, "vmStateChip": vmStateChip, "bbsChip": bbsChip, "bbsJoinVisible": bbsJoinVisible, "guestVersionChip": guestVersionChip, "paneLayoutMode": paneLayoutMode, "companionColumnWidth": companionColumnWidth, "layoutRegions": layoutRegions, "rectsOverlap": rectsOverlap };
+  return { "DEFAULT_WIDTH": DEFAULT_WIDTH, "DEFAULT_HEIGHT": DEFAULT_HEIGHT, "ZEALOS_WIDTH": ZEALOS_WIDTH, "ZEALOS_HEIGHT": ZEALOS_HEIGHT, "CONTROL_MODES": CONTROL_MODES, "GOLDEN_SNAPSHOT": GOLDEN_SNAPSHOT, "FLAVOR_LABELS": FLAVOR_LABELS, "POLL_VISIBLE_MS": POLL_VISIBLE_MS, "POLL_FOCUSED_MS": POLL_FOCUSED_MS, "POLL_IDLE_MS": POLL_IDLE_MS, "POLL_STOPPED_MS": POLL_STOPPED_MS, "POLL_HIDDEN_MS": POLL_HIDDEN_MS, "POLL_SLOW_MS": POLL_SLOW_MS, "guestSize": guestSize, "flavorLabel": flavorLabel, "FLAVOR_PICKER_IDS": FLAVOR_PICKER_IDS, "shaStateLabel": shaStateLabel, "preferredFlavorId": preferredFlavorId, "selectedFlavorRecord": selectedFlavorRecord, "flavorShaSummary": flavorShaSummary, "DISK_IMAGE_STATE_LABELS": DISK_IMAGE_STATE_LABELS, "diskImageSummary": diskImageSummary, "integerScale": integerScale, "SCREEN_SIZE_KEY": SCREEN_SIZE_KEY, "fitGuestDisplay": fitGuestDisplay, "measureScreenSpace": measureScreenSpace, "maxScreenWidth": maxScreenWidth, "clampScreenWidth": clampScreenWidth, "parseScreenPref": parseScreenPref, "serializeScreenPref": serializeScreenPref, "screenDisplay": screenDisplay, "readStoredScreenPref": readStoredScreenPref, "writeStoredScreenPref": writeStoredScreenPref, "mapPointerToGuest": mapPointerToGuest, "modeLabel": modeLabel, "accelLabel": accelLabel, "statusSummary": statusSummary, "drivingChip": drivingChip, "firstCheck": firstCheck, "checkState": checkState, "checkMissing": checkMissing, "needsOnboarding": needsOnboarding, "pollIntervalMs": pollIntervalMs, "isReleaseHatch": isReleaseHatch, "qcodeFor": qcodeFor, "keyEventToPayload": keyEventToPayload, "nextMode": nextMode, "userMayInput": userMayInput, "formatLogTime": formatLogTime, "logLine": logLine, "COMPACT_BREAKPOINT_PX": COMPACT_BREAKPOINT_PX, "COMPACT_MIN_DOCK_PX": COMPACT_MIN_DOCK_PX, "SLIM_BREAKPOINT_PX": SLIM_BREAKPOINT_PX, "SLIM_MIN_DOCK_PX": SLIM_MIN_DOCK_PX, "SLIM_MAX_DOCK_PX": SLIM_MAX_DOCK_PX, "LOG_FILTERS": LOG_FILTERS, "filterLogEvents": filterLogEvents, "logToolKey": logToolKey, "vmStateChip": vmStateChip, "bbsChip": bbsChip, "bbsOptInVisible": bbsOptInVisible, "bbsJoinVisible": bbsJoinVisible, "guestVersionChip": guestVersionChip, "paneLayoutMode": paneLayoutMode, "companionColumnWidth": companionColumnWidth, "layoutRegions": layoutRegions, "rectsOverlap": rectsOverlap };
 })();
 
 // desktop/src/ui/pane.js
@@ -2510,6 +2521,7 @@ const __m8 = (function () {
   const accelLabel = __m7["accelLabel"];
   const bbsChip = __m7["bbsChip"];
   const bbsJoinVisible = __m7["bbsJoinVisible"];
+  const bbsOptInVisible = __m7["bbsOptInVisible"];
   const drivingChip = __m7["drivingChip"];
   const clampScreenWidth = __m7["clampScreenWidth"];
   const filterLogEvents = __m7["filterLogEvents"];
@@ -2843,7 +2855,7 @@ function defaultStatus(initial) {
       filename: "TempleOfHermes-0.1.3-disk.qcow2",
       text: "Preinstalled disk: downloads on next start",
     },
-    bbs: { enabled: true, configured: true, joined: false, account: null, last_ok: null, error: null },
+    bbs: { enabled: false, configured: false, endpoint_set: false, joined: false, account: null, last_ok: null, error: null },
     kvm: false,
     setup_needed: false,
     ready: false,
@@ -3222,6 +3234,10 @@ function TempleOSPane({ transport, initial } = {}) {
     return run("bbs-join", () => api.bbsJoin({}));
   }
 
+  function onUseCommunityBbs() {
+    return run("bbs-community", () => api.bbsUseCommunity());
+  }
+
   function onToggleBbs(next) {
     return run("bbs-toggle", () => api.bbsEnabled(next));
   }
@@ -3422,11 +3438,13 @@ function TempleOSPane({ transport, initial } = {}) {
                 children: [
                   jsx("span", { className: "tos-group-label", children: "BBS" }),
                   bbsJoinVisible(status, statusLoaded)
-                    ? actionButton({ testid: "bbs-join", label: busy === "bbs-join" ? "Joining…" : "Join BBS", icon: "terminal", primary: true, disabled, onClick: onJoinBbs, title: "Join the built-in community BBS (human first, then the agent)" })
+                    ? actionButton({ testid: "bbs-join", label: busy === "bbs-join" ? "Joining…" : "Join BBS", icon: "terminal", primary: true, disabled, onClick: onJoinBbs, title: "Join your configured BBS (human first, then the agent). Only you can do this; the agent cannot." })
                     : null,
-                  status.bbs && status.bbs.enabled === false
-                    ? actionButton({ testid: "bbs-on", label: "BBS on", icon: "unlock", disabled, onClick: () => onToggleBbs(true), title: "Turn the BBS back on" })
-                    : actionButton({ testid: "bbs-off", label: "BBS off", icon: "lock", disabled, onClick: () => onToggleBbs(false), title: "Turn the BBS off (writes enabled:false)" }),
+                  bbsOptInVisible(status, statusLoaded)
+                    ? actionButton({ testid: "bbs-community", label: busy === "bbs-community" ? "Setting up…" : "Use community server", icon: "unlock", disabled, onClick: onUseCommunityBbs, title: "Opt in to the community BBS run by the plugin author. Off until you press this; or set your own host in bbs.json / TOH_BBS_ENDPOINT." })
+                    : status.bbs && status.bbs.enabled === false
+                      ? actionButton({ testid: "bbs-on", label: "BBS on", icon: "unlock", disabled, onClick: () => onToggleBbs(true), title: "Turn the BBS back on" })
+                      : actionButton({ testid: "bbs-off", label: "BBS off", icon: "lock", disabled, onClick: () => onToggleBbs(false), title: "Turn the BBS off (writes enabled:false)" }),
                 ],
               }),
               jsxs("div", {
@@ -3764,7 +3782,7 @@ const __m10 = (function () {
 
 
 
-  return { "TempleOSPane": __m8["TempleOSPane"], "PANE_ID": __m9["PANE_ID"], "PANE_TITLE": __m9["PANE_TITLE"], "createPaneContribution": __m9["createPaneContribution"], "registerTempleOSPane": __m9["registerTempleOSPane"], "createDesktopPlugin": __m9["createDesktopPlugin"], "DEFAULT_WIDTH": __m7["DEFAULT_WIDTH"], "DEFAULT_HEIGHT": __m7["DEFAULT_HEIGHT"], "CONTROL_MODES": __m7["CONTROL_MODES"], "GOLDEN_SNAPSHOT": __m7["GOLDEN_SNAPSHOT"], "guestSize": __m7["guestSize"], "integerScale": __m7["integerScale"], "mapPointerToGuest": __m7["mapPointerToGuest"], "modeLabel": __m7["modeLabel"], "accelLabel": __m7["accelLabel"], "statusSummary": __m7["statusSummary"], "drivingChip": __m7["drivingChip"], "needsOnboarding": __m7["needsOnboarding"], "firstCheck": __m7["firstCheck"], "checkState": __m7["checkState"], "pollIntervalMs": __m7["pollIntervalMs"], "isReleaseHatch": __m7["isReleaseHatch"], "qcodeFor": __m7["qcodeFor"], "keyEventToPayload": __m7["keyEventToPayload"], "nextMode": __m7["nextMode"], "userMayInput": __m7["userMayInput"], "logLine": __m7["logLine"], "flavorLabel": __m7["flavorLabel"], "flavorShaSummary": __m7["flavorShaSummary"], "preferredFlavorId": __m7["preferredFlavorId"], "shaStateLabel": __m7["shaStateLabel"], "FLAVOR_PICKER_IDS": __m7["FLAVOR_PICKER_IDS"], "filterLogEvents": __m7["filterLogEvents"], "logToolKey": __m7["logToolKey"], "vmStateChip": __m7["vmStateChip"], "bbsChip": __m7["bbsChip"], "guestVersionChip": __m7["guestVersionChip"], "paneLayoutMode": __m7["paneLayoutMode"], "layoutRegions": __m7["layoutRegions"], "rectsOverlap": __m7["rectsOverlap"], "COMPACT_BREAKPOINT_PX": __m7["COMPACT_BREAKPOINT_PX"], "LOG_FILTERS": __m7["LOG_FILTERS"], "normalizeQuote": __m5["normalizeQuote"], "loadQuotes": __m5["loadQuotes"], "pickQuote": __m5["pickQuote"], "createQuotePicker": __m5["createQuotePicker"], "quoteKindForLogEvent": __m5["quoteKindForLogEvent"], "quoteKindForBoot": __m5["quoteKindForBoot"], "TERRY_IDLE_INTERVAL_MS": __m5["TERRY_IDLE_INTERVAL_MS"], "QUOTE_EVENT_KINDS": __m5["QUOTE_EVENT_KINDS"], "TerryCompanionOverlay": __m3["TerryCompanionOverlay"], "CompanionControls": __m3["CompanionControls"], "TerryCompanion": __m3["TerryCompanion"] };
+  return { "TempleOSPane": __m8["TempleOSPane"], "PANE_ID": __m9["PANE_ID"], "PANE_TITLE": __m9["PANE_TITLE"], "createPaneContribution": __m9["createPaneContribution"], "registerTempleOSPane": __m9["registerTempleOSPane"], "createDesktopPlugin": __m9["createDesktopPlugin"], "DEFAULT_WIDTH": __m7["DEFAULT_WIDTH"], "DEFAULT_HEIGHT": __m7["DEFAULT_HEIGHT"], "CONTROL_MODES": __m7["CONTROL_MODES"], "GOLDEN_SNAPSHOT": __m7["GOLDEN_SNAPSHOT"], "guestSize": __m7["guestSize"], "integerScale": __m7["integerScale"], "mapPointerToGuest": __m7["mapPointerToGuest"], "modeLabel": __m7["modeLabel"], "accelLabel": __m7["accelLabel"], "statusSummary": __m7["statusSummary"], "drivingChip": __m7["drivingChip"], "needsOnboarding": __m7["needsOnboarding"], "firstCheck": __m7["firstCheck"], "checkState": __m7["checkState"], "pollIntervalMs": __m7["pollIntervalMs"], "isReleaseHatch": __m7["isReleaseHatch"], "qcodeFor": __m7["qcodeFor"], "keyEventToPayload": __m7["keyEventToPayload"], "nextMode": __m7["nextMode"], "userMayInput": __m7["userMayInput"], "logLine": __m7["logLine"], "flavorLabel": __m7["flavorLabel"], "flavorShaSummary": __m7["flavorShaSummary"], "preferredFlavorId": __m7["preferredFlavorId"], "shaStateLabel": __m7["shaStateLabel"], "FLAVOR_PICKER_IDS": __m7["FLAVOR_PICKER_IDS"], "filterLogEvents": __m7["filterLogEvents"], "logToolKey": __m7["logToolKey"], "vmStateChip": __m7["vmStateChip"], "bbsChip": __m7["bbsChip"], "bbsOptInVisible": __m7["bbsOptInVisible"], "guestVersionChip": __m7["guestVersionChip"], "paneLayoutMode": __m7["paneLayoutMode"], "layoutRegions": __m7["layoutRegions"], "rectsOverlap": __m7["rectsOverlap"], "COMPACT_BREAKPOINT_PX": __m7["COMPACT_BREAKPOINT_PX"], "LOG_FILTERS": __m7["LOG_FILTERS"], "normalizeQuote": __m5["normalizeQuote"], "loadQuotes": __m5["loadQuotes"], "pickQuote": __m5["pickQuote"], "createQuotePicker": __m5["createQuotePicker"], "quoteKindForLogEvent": __m5["quoteKindForLogEvent"], "quoteKindForBoot": __m5["quoteKindForBoot"], "TERRY_IDLE_INTERVAL_MS": __m5["TERRY_IDLE_INTERVAL_MS"], "QUOTE_EVENT_KINDS": __m5["QUOTE_EVENT_KINDS"], "TerryCompanionOverlay": __m3["TerryCompanionOverlay"], "CompanionControls": __m3["CompanionControls"], "TerryCompanion": __m3["TerryCompanion"] };
 })();
 
 const TEMPLEOS_STYLE_ID = "templeos-desktop-styles";
@@ -3819,6 +3837,7 @@ export const TerryCompanion = __m10["TerryCompanion"];
 export const TerryCompanionOverlay = __m10["TerryCompanionOverlay"];
 export const accelLabel = __m10["accelLabel"];
 export const bbsChip = __m10["bbsChip"];
+export const bbsOptInVisible = __m10["bbsOptInVisible"];
 export const checkState = __m10["checkState"];
 export const createDesktopPlugin = __m10["createDesktopPlugin"];
 export const createPaneContribution = __m10["createPaneContribution"];

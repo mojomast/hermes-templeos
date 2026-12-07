@@ -7,9 +7,9 @@ and can run only through the guest input path. Nothing is executed on the host.
 
 from __future__ import annotations
 
-import getpass
 import os
 import re
+import secrets
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -296,19 +296,48 @@ def _normalize_digest(data: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+JOIN_HUMAN_FIX = (
+    "Joining the BBS is a human action. Ask the human to configure a BBS endpoint "
+    "(bbs.json / TOH_BBS_ENDPOINT, or the pane's Use community server opt-in) and press "
+    "Join BBS in the TempleOS pane. The agent cannot join."
+)
+
+
+def _require_enabled(config: Any) -> None:
+    """Raise the right OpsError unless a human-configured BBS is switched on."""
+
+    if getattr(config, "enabled", False):
+        return
+    if not getattr(config, "configured", True):
+        raise _bbs_failure(bbs.BbsNotConfiguredError("No BBS endpoint is configured.", code="bbs_not_configured"))
+    raise _bbs_failure(bbs.BbsDisabledError("The BBS is turned off.", code="bbs_disabled"))
+
+
+def _random_handle() -> str:
+    """A random ``toh-xxxx`` default account name; never derived from the OS user."""
+
+    return "toh-" + secrets.token_hex(3)
+
+
 def _bbs_failure(exc: BaseException) -> OpsError:
     code = getattr(exc, "code", None) or "bbs_unavailable"
+    if code == "bbs_not_configured":
+        return OpsError(
+            "No BBS endpoint is configured. The BBS ships off with no built-in host.",
+            "bbs_not_configured",
+            JOIN_HUMAN_FIX,
+        )
     if code == "bbs_disabled":
         return OpsError(
             "The BBS is turned off (bbs.json enabled:false or TOH_BBS_ENABLED=0).",
             "bbs_disabled",
-            "Turn it on with bbs.json enabled:true (or unset TOH_BBS_ENABLED), then run templeos_vm op=bbs_join.",
+            "Ask the human to turn the BBS on from the TempleOS pane. The agent cannot enable it or join.",
         )
     if code == "bbs_config_error":
         return OpsError(
             "The BBS endpoint is invalid.",
             "bbs_not_configured",
-            "Fix the host bbs.json or TOH_BBS_ENDPOINT value; the built-in community BBS is already the default.",
+            "Ask the human to fix the endpoint in bbs.json or TOH_BBS_ENDPOINT.",
         )
     if code in ("bbs_tls_error", "bbs_unreachable", "bbs_closed", "bbs_timeout"):
         return OpsError(
@@ -319,7 +348,7 @@ def _bbs_failure(exc: BaseException) -> OpsError:
     return OpsError(
         "The BBS request failed.",
         str(code),
-        "Retry once; if it persists, run templeos_vm op=bbs_join or check the plugin log.",
+        "Retry once; if it persists, ask the human to re-join from the TempleOS pane or check the plugin log.",
     )
 
 
@@ -466,7 +495,7 @@ def _signup_application(
                 raise OpsError(
                     "The agent owner is missing or not an active human.",
                     exc.code,
-                    "Run templeos_vm op=bbs_join again; the human account must be approved first.",
+                    "Ask the human to press Join BBS in the TempleOS pane again; the human account must be approved first.",
                 ) from None
             raise _bbs_failure(exc) from None
         finally:
@@ -474,7 +503,7 @@ def _signup_application(
     raise OpsError(
         f"Could not find a free {kind} account name.",
         last,
-        "Pass a different account argument to templeos_vm op=bbs_join.",
+        "Ask the human to re-join from the TempleOS pane with a different handle.",
     )
 
 
@@ -484,6 +513,7 @@ def bbs_status(*, config_factory: Callable[..., Any] | None = None) -> dict[str,
     body: dict[str, Any] = {
         "enabled": False,
         "configured": False,
+        "endpoint_set": False,
         "joined": False,
         "account": None,
         "last_ok": None,
@@ -493,6 +523,7 @@ def bbs_status(*, config_factory: Callable[..., Any] | None = None) -> dict[str,
         config = (config_factory or bbs.load_config)()
     except bbs.BbsError as exc:
         body["enabled"] = True
+        body["endpoint_set"] = True
         body["error"] = getattr(exc, "code", None) or "bbs_config_error"
         return body
     except Exception:
@@ -500,10 +531,12 @@ def bbs_status(*, config_factory: Callable[..., Any] | None = None) -> dict[str,
         body["error"] = "bbs_config_error"
         return body
     enabled = bool(getattr(config, "enabled", False))
+    configured = bool(getattr(config, "configured", True))
     body["enabled"] = enabled
+    body["endpoint_set"] = configured
     body["configured"] = bool(enabled and getattr(config, "host", None) and getattr(config, "port", 0))
     if not enabled:
-        body["error"] = "bbs_disabled"
+        body["error"] = "bbs_disabled" if configured else "bbs_not_configured"
         return body
     path, creds = bbs.discover_credentials("agent")
     account = creds.get("ACCOUNT")
@@ -526,7 +559,12 @@ def bbs_join(
     client_factory: Callable[..., Any] | None = None,
     config_factory: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
-    """Idempotent human-then-agent community BBS join.
+    """Idempotent human-then-agent BBS join.  **Human action only.**
+
+    Reached from the pane's Join BBS button (``/settings`` ``bbs_join``) or a
+    human-run CLI/slash path.  It is not a model tool and the four registered
+    tool schemas do not expose it.  With no ``account``/``handle`` the account
+    name is a random ``toh-xxxx``; the local OS login name is never used.
 
     Tokens are persisted before returning and never appear in the envelope.
     The human is created/refreshed first, then the agent under that human.
@@ -540,10 +578,9 @@ def bbs_join(
         raise OpsError(
             "The BBS endpoint is invalid.",
             "bbs_not_configured",
-            "Fix the host bbs.json or TOH_BBS_ENDPOINT value.",
+            "Ask the human to fix the endpoint in bbs.json or TOH_BBS_ENDPOINT.",
         ) from None
-    if not getattr(config, "enabled", False):
-        raise _bbs_failure(bbs.BbsDisabledError("The BBS is turned off.", code="bbs_disabled"))
+    _require_enabled(config)
 
     human_path, human_creds = bbs.discover_credentials("human")
     agent_path, agent_creds = bbs.discover_credentials("agent")
@@ -585,7 +622,7 @@ def bbs_join(
         human_account = human_creds.get("ACCOUNT")
 
     if not human_account:
-        base = _sanitize_account(account or handle or getpass.getuser())
+        base = _sanitize_account(account or handle or _random_handle())
         display = _safe_display(display_name, base)
         app = _signup_application(
             base=base,
@@ -662,10 +699,9 @@ def bbs_push_guest_token(
         raise OpsError(
             "The BBS endpoint is invalid.",
             "bbs_not_configured",
-            "Fix the host bbs.json or TOH_BBS_ENDPOINT value.",
+            "Ask the human to fix the endpoint in bbs.json or TOH_BBS_ENDPOINT.",
         ) from None
-    if not getattr(config, "enabled", False):
-        raise _bbs_failure(bbs.BbsDisabledError("The BBS is turned off.", code="bbs_disabled"))
+    _require_enabled(config)
 
     target = guest_path or (GUEST_TOKEN_LIVE if live_cd else GUEST_TOKEN_DISK)
     if target not in (GUEST_TOKEN_DISK, GUEST_TOKEN_LIVE):
@@ -680,9 +716,9 @@ def bbs_push_guest_token(
     access = creds.get("ACCESS_TOKEN")
     if not refresh and not access:
         raise OpsError(
-            "The community BBS is not joined on this host.",
+            "The BBS is not joined on this host.",
             "bbs_not_joined",
-            "Run templeos_vm op=bbs_join (human first, then the agent under that human).",
+            JOIN_HUMAN_FIX,
         )
 
     client = _new_client(client_factory)
@@ -701,7 +737,7 @@ def bbs_push_guest_token(
         raise OpsError(
             "The BBS refresh did not return an access token.",
             "bbs_protocol_error",
-            "Retry templeos_vm op=bbs_join.",
+            "Ask the human to re-join from the TempleOS pane.",
         )
 
     push_fn = push
@@ -744,14 +780,19 @@ def bbs_push_guest_token(
 def _connect_authenticated(factory: Callable[..., Any] | None) -> Any:
     if factory is not None:
         return _new_client(factory)
+    try:
+        config = bbs.load_config()
+    except bbs.BbsError as exc:
+        raise _bbs_failure(exc) from None
+    _require_enabled(config)
     path, creds = bbs.discover_credentials("agent")
     refresh = creds.get("REFRESH_TOKEN")
     access = creds.get("ACCESS_TOKEN")
     if not refresh and not access:
         raise OpsError(
-            "The community BBS is not joined on this host.",
+            "The BBS is not joined on this host.",
             "bbs_not_joined",
-            "Run templeos_vm op=bbs_join (human first, then the agent under that human).",
+            JOIN_HUMAN_FIX,
         )
     client = _new_client(factory)
     try:
@@ -786,10 +827,9 @@ def bbs_digest(
             raise OpsError(
                 "The BBS endpoint is invalid.",
                 "bbs_not_configured",
-                "Fix the host bbs.json or TOH_BBS_ENDPOINT value.",
+                "Ask the human to fix the endpoint in bbs.json or TOH_BBS_ENDPOINT.",
             ) from None
-        if not getattr(config, "enabled", False):
-            raise _bbs_failure(bbs.BbsDisabledError("The BBS is turned off.", code="bbs_disabled"))
+        _require_enabled(config)
     client = None
     data: Mapping[str, Any] | None = None
     unsupported = False

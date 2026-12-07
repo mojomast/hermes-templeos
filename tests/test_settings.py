@@ -178,17 +178,37 @@ def test_apply_config_registers_nudge_after_companion(tos_home, monkeypatch):
     assert ctx.hooks["pre_llm_call"]() == "next step: land slice"
 
 
-def test_bbs_enabled_setting_writes_opt_out_and_status_reflects_it(tos_home, monkeypatch):
+def test_bbs_ships_off_and_community_server_is_a_pane_opt_in(tos_home, monkeypatch):
     from templeos import bbs
     from templeos.session import bbs_status
 
     monkeypatch.delenv(bbs.ENV_ENABLED, raising=False)
     monkeypatch.delenv(bbs.ENV_ENDPOINT, raising=False)
+    status = bbs_status()
+    assert status["enabled"] is False and status["endpoint_set"] is False
+    assert not (tos_home / bbs.CONFIG_FILE).exists()
+    # Turning it "on" with no host does nothing: there is nowhere to connect.
+    assert settings_payload({"bbs_enabled": True})["bbs"]["enabled"] is False
+    body = settings_payload({"bbs_use_community": True})
+    assert body["ok"] is True
+    assert body["bbs"]["enabled"] is True and body["bbs"]["endpoint_set"] is True
+    saved = json.loads((tos_home / bbs.CONFIG_FILE).read_text())
+    assert saved["endpoint"] == bbs.COMMUNITY_ENDPOINT
+
+
+def test_bbs_enabled_setting_writes_opt_out_and_keeps_the_endpoint(tos_home, monkeypatch):
+    from templeos import bbs
+    from templeos.session import bbs_status
+
+    monkeypatch.delenv(bbs.ENV_ENABLED, raising=False)
+    monkeypatch.delenv(bbs.ENV_ENDPOINT, raising=False)
+    (tos_home / bbs.CONFIG_FILE).write_text(json.dumps({"endpoint": "tls://127.0.0.1:18443"}))
     assert bbs_status()["enabled"] is True
     body = settings_payload({"bbs_enabled": False})
     assert body["ok"] is True
     assert body["bbs"]["enabled"] is False
-    assert json.loads((tos_home / bbs.CONFIG_FILE).read_text())["enabled"] is False
+    saved = json.loads((tos_home / bbs.CONFIG_FILE).read_text())
+    assert saved["enabled"] is False and saved["endpoint"] == "tls://127.0.0.1:18443"
     assert bbs.load_config(environ={}).enabled is False
     back = settings_payload({"bbs_enabled": True})
     assert back["bbs"]["enabled"] is True
