@@ -87,10 +87,12 @@ All screenshots are in `shots/p2-theme/`:
 | `pane-theme-hermes-user-driving.png` | 1680×1180 | Hermes, user driving, focused |
 | `pane-theme-hermes-agent-log.png` | 1680×1180 | Hermes, agent busy + log |
 | `pane-theme-vga-running.png` | 1680×1180 | VGA comparison |
-| `pane-running.png` | 1680×1180 | Default (Hermes) running |
-| `pane-onboarding.png` | 1280×1100 | Default (Hermes) onboarding |
-| `pane-user-driving.png` | 1680×1180 | Default (Hermes) user driving |
-| `pane-agent-log.png` | 1680×1180 | Default (Hermes) agent log |
+
+The default-theme copies (`pane-running.png`, `pane-onboarding.png`,
+`pane-user-driving.png`, `pane-agent-log.png`) were byte-identical to the
+`pane-theme-hermes-*` files above and were removed in 0.3.1. Shots here were
+recompressed to 256-colour PNG in 0.3.1, so PIL geometry is unchanged but bytes
+differ from the original captures.
 
 Generation command:
 

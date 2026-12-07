@@ -146,7 +146,7 @@ If VP9 alpha cannot play, the pane falls back to the **v4 canvas rig**. **Hide T
 
 Attribution: **"An original fan tribute with no official TempleOS affiliation."** Pack notes and clip hashes: [desktop/assets/companion/terry/v5/README.md](desktop/assets/companion/terry/v5/README.md).
 
-Source screenshots also live under [`desktop/screenshots/`](desktop/screenshots/).
+Pane screenshots live under [`docs/images/`](docs/images/) (the six catalog shots are there); older evidence captures are under `shots/`.
 
 ## Flavors
 

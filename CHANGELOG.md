@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.1
+
+- Trim the tracked screenshots (catalog review suggestion on
+  NousResearch/hermes-agent#153852): 22.3 MB -> 6.3 MB across `docs/images/`,
+  `shots/` and the removed `desktop/screenshots/`. The tracked tree goes from
+  about 48.7 MB to about 32.7 MB.
+  - Removed 12 byte-identical duplicates: all of `desktop/screenshots/` (copies
+    of `docs/images/`), the four default-theme copies in `shots/p2-theme/`, and
+    the three `shots/pane-worldclass/` copies of the README/catalog shots.
+  - Removed two unreferenced shots (`docs/images/pane-flavor-picker.png`,
+    `docs/images/pane-shared.png`).
+  - Recompressed every remaining screenshot to a 256-colour optimized PNG at
+    the same size and file name, so README and catalog links are unchanged.
+    The six catalog shots are still the dark-mode Hermes captures.
+- No code or tool changes. Git history is unchanged.
+
 ## 0.3.0
 
 Addresses the open Hermes catalog review asks (NousResearch/hermes-agent#153852).

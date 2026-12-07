@@ -92,6 +92,9 @@ def main():
             overall = False
             continue
         path = HERE / name
+        if not path.exists():
+            # Deduplicated in 0.3.1: the README/catalog copies live in docs/images.
+            path = ROOT / "docs" / "images" / name
         with Image.open(path) as raw:
             image = raw.convert("RGB")
         if image.size != expected:
