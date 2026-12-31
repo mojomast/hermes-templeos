@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 import pytest
 
 from templeos.paths import PathError, confine, ensure_layout, home, socket_paths
@@ -40,34 +41,17 @@ def test_home_rejects_filesystem_root(monkeypatch, tmp_path):
         home()
 
 
-def test_data_dir_uses_public_get_hermes_home_not_private_plugin_api(monkeypatch, tmp_path):
-    import sys
-    import types
-    from pathlib import Path
-
+def test_data_dir_uses_public_sdk_not_private_plugin_api(monkeypatch, tmp_path):
+    from hermes_sdk.testing import FakeServices, TestHost
+    from tests.test_plugin import load_plugin
     from templeos import paths
 
     monkeypatch.delenv("TEMPLEOS_HOME", raising=False)
-    hermes_home = tmp_path / "hermes-home"
-    fake_constants = types.ModuleType("hermes_constants")
-    fake_constants.get_hermes_home = lambda: hermes_home
-    monkeypatch.setitem(sys.modules, "hermes_constants", fake_constants)
-
-    # A private hermes_cli.plugins.plugin_data_dir must never be consulted.
-    fake_cli = types.ModuleType("hermes_cli")
-    fake_plugins = types.ModuleType("hermes_cli.plugins")
-
-    def private_plugin_data_dir(*args, **kwargs):  # pragma: no cover - must not run
-        raise AssertionError("plugin_data_dir (private API) was used")
-
-    fake_plugins.plugin_data_dir = private_plugin_data_dir
-    fake_cli.plugins = fake_plugins
-    monkeypatch.setitem(sys.modules, "hermes_cli", fake_cli)
-    monkeypatch.setitem(sys.modules, "hermes_cli.plugins", fake_plugins)
-
-    assert home() == (hermes_home / "plugin-data" / paths.PLUGIN_ID).resolve()
-    assert "plugin_data_dir" not in Path(paths.__file__).read_text()
-    assert "hermes_cli" not in Path(paths.__file__).read_text()
+    services = FakeServices(profile_home=tmp_path / "hermes-home")
+    module = load_plugin()
+    with TestHost(module.plugin, services=services):
+        assert home() == Path(services.to_services().data_dir).resolve()
+        assert "hermes_cli" not in Path(paths.__file__).read_text()
 
 
 def test_data_dir_falls_back_outside_hermes(monkeypatch, tmp_path):

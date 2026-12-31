@@ -36,7 +36,7 @@ def test_plugin_yaml_declares_no_secrets_and_discloses_qemu():
     text = (ROOT / "plugin.yaml").read_text()
     assert "TEMPLEOS_CHAT_BRIDGE_TOKEN" in text
     assert "requires_env: []" not in text
-    assert 'requires_hermes: ">=0.23.0"' in text
+    assert 'requires_hermes: ">=1.1.0"' in text
     assert "qemu-system-x86_64" in text
     assert "-nic none" in text
     assert "dotenv" not in text

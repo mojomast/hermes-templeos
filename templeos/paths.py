@@ -49,17 +49,12 @@ def _hermes_home_data_dir() -> Path | None:
     Uses only the public ``hermes_constants`` helper; no private Hermes module
     is imported.  Returns ``None`` outside Hermes.
     """
+    from templeos import hermes_adapter
+
     try:
-        from hermes_constants import get_hermes_home  # type: ignore
+        return Path(hermes_adapter.services().data_dir)
     except Exception:
         return None
-    try:
-        home = get_hermes_home()
-    except Exception:
-        return None
-    if home:
-        return Path(home) / "plugin-data" / PLUGIN_ID
-    return None
 
 
 def home() -> Path:

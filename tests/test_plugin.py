@@ -8,7 +8,6 @@ import yaml
 
 from templeos import PLUGIN_ID, SKILL_ID, __version__
 from templeos.tools import TOOL_NAMES, tool_specs
-from tests.fakes import FakeCtx
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,11 +22,11 @@ def load_plugin():
 
 def test_manifest_matches_registered_tools_and_skill():
     manifest = yaml.safe_load((ROOT / "plugin.yaml").read_text())
-    ctx = FakeCtx()
-    load_plugin().register(ctx)
+    plugin = load_plugin().plugin
+    manifest_tools = [item.name for item in plugin.tools]
     assert manifest["name"] == PLUGIN_ID == "templeos"
-    assert manifest["version"] == __version__ == "0.3.1"
-    assert manifest["requires_hermes"] == ">=0.23.0"
+    assert manifest["version"] == __version__ == "0.4.0"
+    assert manifest["requires_hermes"] == ">=1.1.0"
     env = manifest["requires_env"]
     assert [item["name"] if isinstance(item, dict) else item for item in env] == [
         "TEMPLEOS_CHAT_BRIDGE_TOKEN"
@@ -35,15 +34,17 @@ def test_manifest_matches_registered_tools_and_skill():
     from templeos.companion import HOOK_NAMES
 
     assert sorted(manifest["provides_hooks"]) == sorted(HOOK_NAMES)
-    assert sorted(ctx.hooks) == sorted(HOOK_NAMES)
-    assert sorted(ctx.tools) == sorted(manifest["provides_tools"]) == sorted(TOOL_NAMES)
+    assert plugin.declarations()["provides_hooks"] == sorted(HOOK_NAMES)
+    assert sorted(manifest_tools) == sorted(manifest["provides_tools"]) == sorted(TOOL_NAMES)
     assert len(TOOL_NAMES) == 4
-    assert "templeos-operator" in ctx.skills
-    skill = ctx.skills["templeos-operator"].read_text()
+    sdk_skills = [item for item in plugin.extensions if type(item).__name__ == "Skill"]
+    skills = {item.name: ROOT / item.path for item in sdk_skills}
+    assert "templeos-operator" in skills
+    skill = skills["templeos-operator"].read_text()
     assert SKILL_ID in skill and skill.startswith("---")
     # Tool Search hides tool schemas; the system prompt section is the visible steer.
-    assert "templeos-operator" in ctx.prompt_sections
-    section = ctx.prompt_sections["templeos-operator"]["content"]
+    sections = {item.id: item.content for item in plugin.surfaces if type(item).__name__ == "SystemPromptSection"}
+    section = sections["templeos-operator"]
     assert "tool_search" in section
     assert "VNC" in section
     assert "templeos_input" in section
@@ -57,7 +58,7 @@ def test_manifest_matches_registered_tools_and_skill():
 def test_dashboard_manifest_points_at_plugin_api():
     data = json.loads((ROOT / "dashboard" / "manifest.json").read_text())
     assert data["name"] == "templeos"
-    assert data["version"] == "0.3.1"
+    assert data["version"] == "0.4.0"
     api = ROOT / "dashboard" / data["api"]
     assert api.is_file()
 
