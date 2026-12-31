@@ -102,11 +102,9 @@ def _endpoint(value: str | None) -> str | None:
 def _secret_token() -> str | None:
     """Return the bridge token from Hermes secret scope only. Fail closed."""
     try:
-        from agent.secret_scope import get_secret
-    except Exception:
-        return None
-    try:
-        value = get_secret(ENV_TOKEN)
+        from templeos import hermes_adapter
+
+        value = hermes_adapter.services().secrets.get(ENV_TOKEN)
     except Exception:
         return None
     if value is None:

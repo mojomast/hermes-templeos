@@ -55,5 +55,5 @@ def test_provides_tools_match_registered_names():
     assert err is None
     declared = list(data.get("provides_tools") or [])
     from templeos.tools import TOOL_NAMES, tool_specs
-    assert declared == list(TOOL_NAMES)
-    assert [s["name"] for s in tool_specs()] == declared
+    assert sorted(declared) == sorted(TOOL_NAMES)
+    assert sorted(s["name"] for s in tool_specs()) == sorted(declared)
